@@ -282,6 +282,15 @@ def test_rotate_negative(deque):
     assert deque == 'cdeab'
 
 
+@pytest.mark.parametrize(('steps', 'expected'), [(9, 'bcdea'), (-9, 'eabcd')])
+def test_rotate_shorter_direction(deque, steps, expected):
+    deque += 'abcde'
+    with mock.patch.object(deque.cache, 'push', wraps=deque.cache.push) as push:
+        deque.rotate(steps)
+    assert deque == expected
+    assert push.call_count == 1
+
+
 def test_rotate_indexerror(deque):
     deque += 'abc'
 
