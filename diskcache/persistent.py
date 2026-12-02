@@ -81,17 +81,26 @@ class Deque(Sequence):
         If directory is None then temporary directory created. The directory
         will *not* be automatically removed.
 
+        If existing items exceed maxlen, discard items from the left before
+        appending iterable.
+
         :param iterable: iterable of items to append to deque
         :param directory: deque directory (default None)
+        :param maxlen: maximum number of items (default None, no limit)
 
         """
         self._cache = Cache(directory, eviction_policy='none')
         self._maxlen = float('inf') if maxlen is None else maxlen
+        if self._maxlen >= 0:
+            self.maxlen = self._maxlen
         self._extend(iterable)
 
     @classmethod
     def fromcache(cls, cache, iterable=(), maxlen=None):
         """Initialize deque using `cache`.
+
+        If existing items exceed maxlen, discard items from the left before
+        appending iterable.
 
         >>> cache = Cache()
         >>> deque = Deque.fromcache(cache, [5, 6, 7, 8])
@@ -106,6 +115,7 @@ class Deque(Sequence):
 
         :param Cache cache: cache to use
         :param iterable: iterable of items
+        :param maxlen: maximum number of items (default None, no limit)
         :return: initialized Deque
 
         """
@@ -113,6 +123,8 @@ class Deque(Sequence):
         self = cls.__new__(cls)
         self._cache = cache
         self._maxlen = float('inf') if maxlen is None else maxlen
+        if self._maxlen >= 0:
+            self.maxlen = self._maxlen
         self._extend(iterable)
         return self
 

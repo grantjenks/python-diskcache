@@ -3,6 +3,7 @@
 import pickle
 import shutil
 import tempfile
+from collections import deque as memory_deque
 from unittest import mock
 
 import pytest
@@ -48,6 +49,49 @@ def test_init():
     del deque
     del other
     rmdir(directory)
+
+
+@pytest.mark.parametrize('fromcache', [False, True])
+@pytest.mark.parametrize('maxlen', [None, 0, 1, 3, 5, 8])
+@pytest.mark.parametrize('iterable', [(), (5, 6)])
+def test_init_existing_cache_maxlen(tmp_path, fromcache, maxlen, iterable):
+    directory = str(tmp_path / 'deque')
+    original = dc.Deque(range(5), directory=directory)
+    original.cache.close()
+
+    expected = memory_deque(range(5), maxlen=maxlen)
+    expected.extend(iterable)
+
+    if fromcache:
+        cache = dc.Cache(directory, eviction_policy='none')
+        try:
+            bounded = dc.Deque.fromcache(cache, iterable, maxlen=maxlen)
+            assert bounded.cache is cache
+        except BaseException:
+            cache.close()
+            raise
+    else:
+        bounded = dc.Deque(iterable, directory=directory, maxlen=maxlen)
+
+    try:
+        assert list(bounded) == list(expected)
+        assert bounded.maxlen == (float('inf') if maxlen is None else maxlen)
+
+        bounded.append(7)
+        expected.append(7)
+        assert list(bounded) == list(expected)
+
+        bounded.appendleft(-1)
+        expected.appendleft(-1)
+        assert list(bounded) == list(expected)
+    finally:
+        bounded.cache.close()
+
+    persisted = dc.Deque(directory=directory)
+    try:
+        assert list(persisted) == list(expected)
+    finally:
+        persisted.cache.close()
 
 
 def test_getsetdel(deque):
