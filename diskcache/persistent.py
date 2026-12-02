@@ -91,7 +91,7 @@ class Deque(Sequence):
         """
         self._cache = Cache(directory, eviction_policy='none')
         self._maxlen = float('inf') if maxlen is None else maxlen
-        if self._maxlen >= 0:
+        if maxlen is not None and self._maxlen >= 0:
             self.maxlen = self._maxlen
         self._extend(iterable)
 
@@ -123,7 +123,7 @@ class Deque(Sequence):
         self = cls.__new__(cls)
         self._cache = cache
         self._maxlen = float('inf') if maxlen is None else maxlen
-        if self._maxlen >= 0:
+        if maxlen is not None and self._maxlen >= 0:
             self.maxlen = self._maxlen
         self._extend(iterable)
         return self
