@@ -186,6 +186,34 @@ def test_copy(deque):
     assert temp == sequence
 
 
+def test_index_search(deque):
+    deque.extend('abaca')
+    with mock.patch.object(
+        deque.cache, 'iterkeys', wraps=deque.cache.iterkeys
+    ) as iterkeys:
+        assert deque.index('c') == 3
+        assert iterkeys.call_count == 1
+
+    assert deque.index('a', 1) == 2
+    assert deque.index('a', -2) == 4
+    assert deque.index('a', -100, 100) == 0
+    with pytest.raises(ValueError):
+        deque.index('c', 0, -2)
+    with pytest.raises(ValueError):
+        deque.index('a', 4, 2)
+    with pytest.raises(ValueError):
+        deque.index('z')
+
+
+def test_index_search_missing_key(deque):
+    cache = mock.MagicMock()
+    cache.__len__.return_value = 2
+    cache.iterkeys.return_value = iter([7, 8])
+    cache.__getitem__.side_effect = [KeyError, 'found']
+    with mock.patch.object(deque, '_cache', cache):
+        assert deque.index('found') == 1
+
+
 def test_count(deque):
     deque += 'abbcccddddeeeee'
 
