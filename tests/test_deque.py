@@ -312,3 +312,12 @@ def test_peek(deque):
     assert len(deque) == 1
     assert deque.peek() == value
     assert len(deque) == 1
+
+
+@pytest.mark.parametrize('use_copy', [False, True])
+def test_extendleft_shared_storage(deque, use_copy):
+    deque.maxlen = 4
+    deque.extend('abcd')
+    source = deque.copy() if use_copy else deque
+    deque.extendleft(source)
+    assert list(deque) == list('dcba')

@@ -425,6 +425,13 @@ class Deque(Sequence):
         :param iterable: iterable of values
 
         """
+        # Appending left can evict unread values from the same directory.
+        if (
+            self.maxlen != float('inf')
+            and isinstance(iterable, Deque)
+            and iterable.directory == self.directory
+        ):
+            iterable = list(iterable)
         for value in iterable:
             self._appendleft(value)
 
