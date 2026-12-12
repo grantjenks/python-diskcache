@@ -3,6 +3,7 @@
 import shutil
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -46,6 +47,81 @@ def test_lock(cache):
         assert state['num'] == 1
     thread.join()
     assert state['num'] == 2
+
+
+@pytest.mark.parametrize('cache_type', [dc.Cache, dc.FanoutCache])
+def test_expired_lock_release_preserves_replacement(
+    tmp_path, monkeypatch, cache_type
+):
+    clock = [10]
+    monkeypatch.setattr(dc.core.time, 'time', lambda: clock[0])
+
+    with cache_type(
+        str(tmp_path), eviction_policy='none'
+    ) as first_cache, cache_type(
+        str(tmp_path), eviction_policy='none'
+    ) as second_cache:
+        first = dc.Lock(first_cache, 'resource', expire=1)
+        replacement = dc.Lock(second_cache, 'resource', expire=10)
+        first.acquire()
+
+        clock[0] += 2
+        replacement.acquire()
+        first.release()
+        assert replacement.locked()
+
+        replacement.release()
+        assert not first.locked()
+
+
+def test_expired_lock_release_keeps_other_thread_lease(cache, monkeypatch):
+    clock = [10]
+    monkeypatch.setattr(dc.core.time, 'time', lambda: clock[0])
+    lock = dc.Lock(cache, 'shared', expire=1)
+    acquired = threading.Event()
+    release = threading.Event()
+
+    def run_replacement():
+        with lock:
+            acquired.set()
+            assert release.wait(3)
+
+    lock.acquire()
+    clock[0] += 2
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        worker = executor.submit(run_replacement)
+        try:
+            assert acquired.wait(3)
+            lock.release()
+            assert lock.locked()
+        finally:
+            release.set()
+        worker.result(timeout=3)
+    assert not lock.locked()
+
+
+def test_reacquiring_same_lock_keeps_release_order(cache, monkeypatch):
+    clock = [10]
+    monkeypatch.setattr(dc.core.time, 'time', lambda: clock[0])
+    lock = dc.Lock(cache, 'same-holder', expire=1)
+    replacement = dc.Lock(cache, 'same-holder', expire=10)
+
+    with lock:
+        clock[0] += 2
+        with lock:
+            assert lock.locked()
+        replacement.acquire()
+
+    assert replacement.locked()
+    replacement.release()
+    assert not lock.locked()
+
+
+def test_lock_without_expiration_can_release_from_another_instance(cache):
+    acquired = dc.Lock(cache, 'non-expiring')
+    acquired.acquire()
+    dc.Lock(cache, 'non-expiring').release()
+    assert not acquired.locked()
 
 
 def test_rlock(cache):
