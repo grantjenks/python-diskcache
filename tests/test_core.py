@@ -1034,6 +1034,32 @@ def test_iterkeys(cache):
     assert list(cache.iterkeys()) == []
 
 
+def test_iterkeys_pages(cache):
+    # iterkeys paginates in chunks of 100; the page query used to rescan
+    # the index from the start on every page (issue #399)
+    for num in range(250):
+        cache[num] = num
+
+    assert list(cache.iterkeys()) == list(range(250))
+    assert list(cache.iterkeys(reverse=True)) == list(range(249, -1, -1))
+
+    queries = []
+    sql = cache._sql
+
+    def spy(statement, *args, **kwargs):
+        queries.append(statement)
+        return sql(statement, *args, **kwargs)
+
+    with mock.patch.object(
+        type(cache), '_sql', new_callable=mock.PropertyMock, return_value=spy
+    ):
+        list(cache.iterkeys())
+
+    iterate = next(q for q in queries if 'LIMIT ?' in q)
+    plan = sql('EXPLAIN QUERY PLAN ' + iterate, (0, 0, 100)).fetchall()
+    assert any('SEARCH' in row[-1] for row in plan)
+
+
 def test_pickle(cache):
     for num, val in enumerate('abcde'):
         cache[val] = num

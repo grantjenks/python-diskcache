@@ -2231,7 +2231,7 @@ class Cache:
             )
             iterate = (
                 'SELECT key, raw FROM Cache'
-                ' WHERE key = ? AND raw < ? OR key < ?'
+                ' WHERE (key, raw) < (?, ?)'
                 ' ORDER BY key DESC, raw DESC LIMIT ?'
             )
         else:
@@ -2241,7 +2241,7 @@ class Cache:
             )
             iterate = (
                 'SELECT key, raw FROM Cache'
-                ' WHERE key = ? AND raw > ? OR key > ?'
+                ' WHERE (key, raw) > (?, ?)'
                 ' ORDER BY key ASC, raw ASC LIMIT ?'
             )
 
@@ -2255,7 +2255,7 @@ class Cache:
         yield _disk_get(key, raw)
 
         while True:
-            rows = sql(iterate, (key, raw, key, limit)).fetchall()
+            rows = sql(iterate, (key, raw, limit)).fetchall()
 
             if not rows:
                 break
