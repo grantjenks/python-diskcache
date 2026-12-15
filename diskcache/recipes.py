@@ -7,6 +7,7 @@ import os
 import random
 import threading
 import time
+import uuid
 
 from .core import ENOVAL, args_to_key, full_name
 
@@ -71,6 +72,10 @@ class Lock:
     Assumes the key will not be evicted. Set the eviction policy to 'none' on
     the cache to guarantee the key is not evicted.
 
+    When `expire` is set, acquire and release each lease with the same Lock
+    instance and thread. Expiry allows another holder to acquire the lock.
+    A late release leaves that replacement lease intact.
+
     >>> import diskcache
     >>> cache = diskcache.Cache()
     >>> lock = Lock(cache, 'report-123')
@@ -86,28 +91,54 @@ class Lock:
         self._key = key
         self._expire = expire
         self._tag = tag
+        self._leases = {}
 
     def acquire(self):
         """Acquire lock using spin-lock algorithm."""
+        token = None if self._expire is None else uuid.uuid4().hex
         while True:
             added = self._cache.add(
                 self._key,
-                None,
+                token,
                 expire=self._expire,
                 tag=self._tag,
                 retry=True,
             )
             if added:
-                break
+                if token is not None:
+                    owner = (os.getpid(), threading.get_ident())
+                    self._leases.setdefault(owner, []).append(token)
+                return
             time.sleep(0.001)
 
     def release(self):
-        """Release lock by deleting key."""
-        self._cache.delete(self._key, retry=True)
+        """Release the lock, checking ownership for expiring leases."""
+        if self._expire is None:
+            self._cache.delete(self._key, retry=True)
+            return
+
+        owner = (os.getpid(), threading.get_ident())
+        leases = self._leases.get(owner)
+        if not leases:
+            return
+
+        # Compare and delete within the same write transaction so a late
+        # release cannot remove a replacement lease acquired in the meantime.
+        with self._cache.transact(retry=True):
+            if self._cache.get(self._key) == leases[-1]:
+                self._cache.delete(self._key, retry=True)
+
+        leases.pop()
+        if not leases:
+            del self._leases[owner]
 
     def locked(self):
         """Return true if the lock is acquired."""
         return self._key in self._cache
+
+    def __setstate__(self, state):
+        self.__dict__.update(state)
+        self._leases = {}
 
     def __enter__(self):
         self.acquire()
