@@ -9,6 +9,7 @@ jobs:
 
   upload:
     runs-on: ubuntu-latest
+    environment: pypi
     permissions:
       id-token: write
 
