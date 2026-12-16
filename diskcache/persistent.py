@@ -11,6 +11,7 @@ from collections.abc import (
     ValuesView,
 )
 from contextlib import contextmanager
+from itertools import islice
 from shutil import rmtree
 
 from .core import ENOVAL, Cache
@@ -384,6 +385,20 @@ class Deque(Sequence):
         """Copy deque with same directory and max length."""
         TypeSelf = type(self)
         return TypeSelf(directory=self.directory, maxlen=self.maxlen)
+
+    def index(self, value, start=0, stop=None):
+        """Return the first index of value within the given bounds."""
+        start, stop, _ = slice(start, stop).indices(len(self))
+        if start < stop:
+            keys = islice(self._cache.iterkeys(), start, stop)
+            for index, key in enumerate(keys, start):
+                try:
+                    item = self._cache[key]
+                except KeyError:
+                    continue
+                if item is value or item == value:
+                    return index
+        raise ValueError
 
     def count(self, value):
         """Return number of occurrences of `value` in deque.
