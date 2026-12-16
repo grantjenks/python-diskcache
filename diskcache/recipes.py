@@ -8,7 +8,7 @@ import random
 import threading
 import time
 
-from .core import ENOVAL, args_to_key, full_name
+from .core import ENOVAL, args_to_key, full_name, resolve_ignore
 
 
 class Averager:
@@ -418,6 +418,7 @@ def memoize_stampede(
     def decorator(func):
         """Decorator created by memoize call for callable."""
         base = (full_name(func),) if name is None else (name,)
+        ignore_args = resolve_ignore(func, ignore)
 
         def timer(*args, **kwargs):
             """Time execution of `func` and return result and time delta."""
@@ -480,7 +481,7 @@ def memoize_stampede(
 
         def __cache_key__(*args, **kwargs):
             """Make key for cache given function arguments."""
-            return args_to_key(base, args, kwargs, typed, ignore)
+            return args_to_key(base, args, kwargs, typed, ignore_args)
 
         wrapper.__cache_key__ = __cache_key__
         return wrapper

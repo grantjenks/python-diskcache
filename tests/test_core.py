@@ -1393,6 +1393,23 @@ def test_memoize_ignore(cache):
     assert cache.stats() == (2, 1)
 
 
+def test_memoize_ignore_name_positional(cache):
+    calls = []
+
+    @cache.memoize(ignore={'session'})
+    def get(entity_id, session):
+        calls.append(entity_id)
+        return entity_id * 2
+
+    # The ignored argument is not part of the cache key, so it does not
+    # need to be pickleable and changing it does not recompute.
+    assert get(1, threading.Lock()) == 2
+    assert get(1, threading.Lock()) == 2
+    assert get(1, session=threading.Lock()) == 2
+    assert get(2, threading.Lock()) == 4
+    assert calls == [1, 2]
+
+
 def test_memoize_iter(cache):
     @cache.memoize()
     def test(*args, **kwargs):
