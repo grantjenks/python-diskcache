@@ -5,6 +5,7 @@ import codecs
 import contextlib as cl
 import errno
 import functools as ft
+import inspect
 import io
 import json
 import os
@@ -382,6 +383,36 @@ class UnknownFileWarning(UserWarning):
 
 class EmptyDirWarning(UserWarning):
     """Warning used by Cache.check for empty directories."""
+
+
+def resolve_ignore(func, ignore):
+    """Resolve ignored argument names to positional indexes.
+
+    Entries in `ignore` may be positional indexes or argument names.
+    A name matches whether the argument is passed positionally or by
+    keyword, so translate names of positional parameters to their
+    indexes as well. Callables without an inspectable signature keep
+    the original behavior.
+
+    """
+    ignore = set(ignore)
+    names = {entry for entry in ignore if isinstance(entry, str)}
+    if not names:
+        return ignore
+    try:
+        parameters = inspect.signature(func).parameters.values()
+    except (TypeError, ValueError):
+        return ignore
+    positional = (
+        inspect.Parameter.POSITIONAL_ONLY,
+        inspect.Parameter.POSITIONAL_OR_KEYWORD,
+    )
+    for index, parameter in enumerate(parameters):
+        if parameter.kind not in positional:
+            break
+        if parameter.name in names:
+            ignore.add(index)
+    return ignore
 
 
 def args_to_key(base, args, kwargs, typed, ignore):
@@ -1864,6 +1895,7 @@ class Cache:
         def decorator(func):
             """Decorator created by memoize() for callable `func`."""
             base = (full_name(func),) if name is None else (name,)
+            ignore_args = resolve_ignore(func, ignore)
 
             @ft.wraps(func)
             def wrapper(*args, **kwargs):
@@ -1880,7 +1912,7 @@ class Cache:
 
             def __cache_key__(*args, **kwargs):
                 """Make key for cache given function arguments."""
-                return args_to_key(base, args, kwargs, typed, ignore)
+                return args_to_key(base, args, kwargs, typed, ignore_args)
 
             wrapper.__cache_key__ = __cache_key__
             return wrapper

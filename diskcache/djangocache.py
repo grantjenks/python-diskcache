@@ -10,7 +10,7 @@ except ImportError:  # pragma: no cover
     # For older versions of Django simply use 300 seconds.
     DEFAULT_TIMEOUT = 300
 
-from .core import ENOVAL, args_to_key, full_name
+from .core import ENOVAL, args_to_key, full_name, resolve_ignore
 from .fanout import FanoutCache
 
 
@@ -420,6 +420,7 @@ class DjangoCache(BaseCache):
         def decorator(func):
             """Decorator created by memoize() for callable `func`."""
             base = (full_name(func),) if name is None else (name,)
+            ignore_args = resolve_ignore(func, ignore)
 
             @wraps(func)
             def wrapper(*args, **kwargs):
@@ -448,7 +449,7 @@ class DjangoCache(BaseCache):
 
             def __cache_key__(*args, **kwargs):
                 """Make key for cache given function arguments."""
-                return args_to_key(base, args, kwargs, typed, ignore)
+                return args_to_key(base, args, kwargs, typed, ignore_args)
 
             wrapper.__cache_key__ = __cache_key__
             return wrapper
