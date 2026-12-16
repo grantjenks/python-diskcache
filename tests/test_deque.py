@@ -3,6 +3,7 @@
 import pickle
 import shutil
 import tempfile
+from collections import deque as memory_deque
 from unittest import mock
 
 import pytest
@@ -48,6 +49,104 @@ def test_init():
     del deque
     del other
     rmdir(directory)
+
+
+@pytest.mark.parametrize('fromcache', [False, True])
+@pytest.mark.parametrize('maxlen', [None, 0, 1, 3, 5, 8])
+@pytest.mark.parametrize('iterable', [(), (5, 6)])
+def test_init_existing_cache_maxlen(tmp_path, fromcache, maxlen, iterable):
+    directory = str(tmp_path / 'deque')
+    original = dc.Deque(range(5), directory=directory)
+    original.cache.close()
+
+    expected = memory_deque(range(5), maxlen=maxlen)
+    expected.extend(iterable)
+
+    if fromcache:
+        cache = dc.Cache(directory, eviction_policy='none')
+        try:
+            bounded = dc.Deque.fromcache(cache, iterable, maxlen=maxlen)
+            assert bounded.cache is cache
+        except BaseException:
+            cache.close()
+            raise
+    else:
+        bounded = dc.Deque(iterable, directory=directory, maxlen=maxlen)
+
+    try:
+        assert list(bounded) == list(expected)
+        assert bounded.maxlen == (float('inf') if maxlen is None else maxlen)
+
+        bounded.append(7)
+        expected.append(7)
+        assert list(bounded) == list(expected)
+
+        bounded.appendleft(-1)
+        expected.appendleft(-1)
+        assert list(bounded) == list(expected)
+    finally:
+        bounded.cache.close()
+
+    persisted = dc.Deque(directory=directory)
+    try:
+        assert list(persisted) == list(expected)
+    finally:
+        persisted.cache.close()
+
+
+@pytest.mark.parametrize('fromcache', [False, True])
+def test_init_unbounded_does_not_start_transaction(tmp_path, fromcache):
+    directory = str(tmp_path / 'deque')
+    cache = dc.Cache(directory, eviction_policy='none')
+    for value in range(5):
+        cache.push(value)
+    statements = []
+    cache._con.set_trace_callback(statements.append)
+    try:
+        # Observe Deque initialization after Cache has opened the database.
+        with mock.patch('diskcache.persistent.Cache', return_value=cache):
+            if fromcache:
+                unbounded = dc.Deque.fromcache(cache)
+            else:
+                unbounded = dc.Deque(directory=directory)
+        cache._con.set_trace_callback(None)
+        assert not any(
+            sql.lstrip().upper().startswith('BEGIN') for sql in statements
+        ), statements
+        assert list(unbounded) == list(range(5))
+        assert unbounded.maxlen == float('inf')
+    finally:
+        cache._con.set_trace_callback(None)
+        cache.close()
+
+
+@pytest.mark.parametrize('fromcache', [False, True])
+def test_init_negative_maxlen_preserves_existing_data(tmp_path, fromcache):
+    directory = str(tmp_path / 'deque')
+    original = dc.Deque(range(5), directory=directory)
+    original.cache.close()
+    cache = dc.Cache(directory, eviction_policy='none') if fromcache else None
+    try:
+        try:
+            if fromcache:
+                bounded = dc.Deque.fromcache(cache, maxlen=-1)
+            else:
+                bounded = dc.Deque(directory=directory, maxlen=-1)
+        except ValueError:
+            # Negative-limit validation is separate work. Either outcome must
+            # preserve the data that was already stored in the cache.
+            pass
+        else:
+            bounded.cache.close()
+    finally:
+        if cache is not None:
+            cache.close()
+
+    persisted = dc.Deque(directory=directory)
+    try:
+        assert list(persisted) == list(range(5))
+    finally:
+        persisted.cache.close()
 
 
 def test_getsetdel(deque):
