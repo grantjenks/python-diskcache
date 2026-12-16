@@ -621,27 +621,23 @@ class Deque(Sequence):
         if not len_self:
             return
 
-        if steps >= 0:
-            steps %= len_self
+        moves = abs(steps) % len_self
+        right = steps > 0
+        if moves > len_self - moves:
+            moves = len_self - moves
+            right = not right
 
-            for _ in range(steps):
-                try:
-                    value = self._pop()
-                except IndexError:
-                    return
-                else:
-                    self._appendleft(value)
+        if right:
+            pop, append = self._pop, self._appendleft
         else:
-            steps *= -1
-            steps %= len_self
+            pop, append = self._popleft, self._append
 
-            for _ in range(steps):
-                try:
-                    value = self._popleft()
-                except IndexError:
-                    return
-                else:
-                    self._append(value)
+        for _ in range(moves):
+            try:
+                value = pop()
+            except IndexError:
+                return
+            append(value)
 
     __hash__ = None  # type: ignore
 
