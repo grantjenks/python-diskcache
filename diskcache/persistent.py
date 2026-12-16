@@ -587,13 +587,16 @@ class Deque(Sequence):
         # method would exchange the values at two given keys. Then, using a
         # forward iterator and a reverse iterator, the reverse method could
         # avoid making copies of the values.
-        temp = Deque(iterable=reversed(self))
-        self._clear()
-        self._extend(temp)
-        directory = temp.directory
-        temp._cache.close()
-        del temp
-        rmtree(directory)
+        with self.transact():
+            temp = Deque(iterable=reversed(self))
+            try:
+                self._clear()
+                self._extend(temp)
+            finally:
+                directory = temp.directory
+                temp._cache.close()
+                del temp
+                rmtree(directory)
 
     def rotate(self, steps=1):
         """Rotate deque right by `steps`.

@@ -3,6 +3,7 @@
 import pickle
 import shutil
 import tempfile
+import threading
 from unittest import mock
 
 import pytest
@@ -261,6 +262,41 @@ def test_reverse(deque):
     deque += 'abcde'
     deque.reverse()
     assert deque == 'edcba'
+
+
+def test_reverse_concurrent_append(deque):
+    deque += 'abc'
+    other = dc.Deque(directory=deque.directory)
+    clear = deque._clear
+    writer_started = threading.Event()
+    errors = []
+
+    def append_x():
+        try:
+            writer_started.set()
+            other.append('x')
+        except Exception as exc:  # pragma: no cover
+            errors.append(exc)
+
+    writer = threading.Thread(target=append_x)
+
+    def clear_with_concurrent_append():
+        writer.start()
+        writer_started.wait()
+        writer.join(0.05)
+        clear()
+
+    try:
+        with mock.patch.object(deque, '_clear', clear_with_concurrent_append):
+            deque.reverse()
+
+        writer.join(timeout=5)
+        assert not writer.is_alive()
+        assert not errors
+        assert list(deque) in (list('cbax'), list('xcba'))
+        assert list(other) == list(deque)
+    finally:
+        other.cache.close()
 
 
 def test_rotate_typeerror(deque):
