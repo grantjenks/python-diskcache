@@ -115,6 +115,33 @@ def test_setdefault(index):
     assert index.setdefault('a', 1) == 0
 
 
+def test_setdefault_immediate_eviction(tmp_path, monkeypatch):
+    with dc.Cache(str(tmp_path), size_limit=1) as cache:
+        index = dc.Index.fromcache(cache)
+        add = cache.add
+        attempts = []
+
+        def add_once(key, *args, **kwargs):
+            attempts.append(key)
+            assert attempts == ['a']
+            return add(key, *args, **kwargs)
+
+        monkeypatch.setattr(cache, 'add', add_once)
+        assert index.setdefault('a', 42) == 42
+        assert 'a' not in cache
+
+
+def test_setdefault_concurrent_insert(index, monkeypatch):
+    add = index.cache.add
+
+    def insert_after_miss(key, value, **kwargs):
+        index[key] = 'first'
+        return add(key, value, **kwargs)
+
+    monkeypatch.setattr(index.cache, 'add', insert_after_miss)
+    assert index.setdefault('a', 'second') == 'first'
+
+
 def test_iter(index):
     letters = 'abcde'
 

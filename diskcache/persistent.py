@@ -845,7 +845,8 @@ class Index(MutableMapping):
             try:
                 return _cache[key]
             except KeyError:
-                _cache.add(key, default, retry=True)
+                if _cache.add(key, default, retry=True):
+                    return default
 
     def peekitem(self, last=True):
         """Peek at key and value item pair in index based on iteration order.
