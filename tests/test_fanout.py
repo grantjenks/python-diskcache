@@ -664,6 +664,22 @@ class SHA256FilenameDisk(dc.Disk):
         return filename, full_path
 
 
+def test_named_cache_uses_explicit_disk(tmp_path):
+    key = b'entry'
+    value = 'a' * int(1e5)
+    filename = hashlib.sha256(key).hexdigest()[:32]
+    directory = tmp_path / 'fanout'
+
+    with dc.FanoutCache(directory) as fanout:
+        cache = fanout.cache('named', disk=SHA256FilenameDisk)
+        cache[key] = value
+        assert (pathlib.Path(cache.directory) / filename).read_text() == value
+
+    with dc.FanoutCache(directory) as fanout:
+        cache = fanout.cache('named', disk=SHA256FilenameDisk)
+        assert cache[key] == value
+
+
 def test_custom_filename_disk():
     with dc.FanoutCache(disk=SHA256FilenameDisk) as cache:
         for count in range(100, 200):
