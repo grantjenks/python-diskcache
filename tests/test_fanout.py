@@ -45,6 +45,15 @@ def test_init(cache):
     cache.check()
 
 
+def test_getattr_invalid(cache):
+    assert cache.timeout == cache._shards[0].timeout
+    assert cache.disk is cache._shards[0].disk
+    assert not hasattr(cache, 'unknown')
+    assert not hasattr(cache, '__slots__')
+    with pytest.raises(AttributeError):
+        _ = cache.unknown
+
+
 def test_init_path(cache):
     path = pathlib.Path(cache.directory)
     other = dc.FanoutCache(path)
