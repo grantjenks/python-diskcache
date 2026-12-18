@@ -460,13 +460,26 @@ def memoize_stampede(
                     def recompute():
                         with cache:
                             pair = timer(*args, **kwargs)
-                            cache.set(
-                                key,
-                                pair,
-                                expire=expire,
-                                tag=tag,
-                                retry=True,
-                            )
+
+                            # Skip publishing if the entry was replaced or
+                            # deleted while the function was running.
+
+                            with cache.transact(retry=True):
+                                _, current = cache.get(
+                                    key,
+                                    default=ENOVAL,
+                                    expire_time=True,
+                                    retry=True,
+                                )
+
+                                if current == expire_time:
+                                    cache.set(
+                                        key,
+                                        pair,
+                                        expire=expire,
+                                        tag=tag,
+                                        retry=True,
+                                    )
 
                     thread = threading.Thread(target=recompute)
                     thread.daemon = True
