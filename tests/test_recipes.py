@@ -3,6 +3,7 @@
 import shutil
 import threading
 import time
+from unittest import mock
 
 import pytest
 
@@ -104,3 +105,39 @@ def test_memoize_stampede(cache):
     while (time.time() - start) < 1:
         worker(100)
     assert state['num'] > 0
+
+
+@pytest.mark.parametrize('invalidate', [True, False])
+def test_memoize_stampede_refresh(cache, invalidate):
+    source = ['old']
+    started = threading.Event()
+    resume = threading.Event()
+    workers = []
+
+    @dc.memoize_stampede(cache, 60)
+    def reader():
+        snapshot = source[0]
+        if snapshot == 'refresh':
+            workers.append(threading.current_thread())
+            started.set()
+            assert resume.wait(5)
+        return snapshot
+
+    assert reader() == 'old'
+    key = reader.__cache_key__()
+    cache.set(key, ('old', 1.0), expire=60)
+    source[0] = 'refresh'
+
+    with mock.patch('diskcache.recipes.random.random', return_value=1e-50):
+        assert reader() == 'old'
+
+    assert started.wait(5)
+
+    if invalidate:
+        source[0] = 'new'
+        del cache[key]
+        assert reader() == 'new'
+
+    resume.set()
+    workers[0].join(5)
+    assert cache[key][0] == ('new' if invalidate else 'refresh')
