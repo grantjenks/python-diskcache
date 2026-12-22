@@ -104,3 +104,39 @@ def test_memoize_stampede(cache):
     while (time.time() - start) < 1:
         worker(100)
     assert state['num'] > 0
+
+
+def test_memoize_stampede_refresh_does_not_overwrite_a_newer_value(cache):
+    from unittest.mock import patch
+
+    source = ['old']
+    started, resume = threading.Event(), threading.Event()
+    workers = []
+
+    @dc.memoize_stampede(cache, 60)
+    def read():
+        snapshot = source[0]
+        if snapshot == 'refresh':
+            workers.append(threading.current_thread())
+            started.set()
+            assert resume.wait(5)
+        return snapshot
+
+    assert read() == 'old'
+    key = read.__cache_key__()
+    cache.set(key, ('old', 1.0), expire=60)
+
+    # Make the next read start a background refresh that is held mid-flight.
+    source[0] = 'refresh'
+    with patch('diskcache.recipes.random.random', return_value=1e-50):
+        assert read() == 'old'
+        assert started.wait(5)
+
+    # Delete the key and compute a newer value while the refresh is paused.
+    source[0] = 'new'
+    del cache[key]
+    assert read() == 'new'
+
+    resume.set()
+    workers[0].join(5)
+    assert cache[key][0] == 'new'
