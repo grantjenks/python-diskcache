@@ -460,6 +460,18 @@ def memoize_stampede(
                     def recompute():
                         with cache:
                             pair = timer(*args, **kwargs)
+                            # Only publish the refresh if the entry this thread
+                            # started from is still the current one. A delete or a
+                            # rewrite while the refresh ran moves the expire time,
+                            # and publishing over it would resurrect a stale value.
+                            _, current_expire = cache.get(
+                                key,
+                                default=ENOVAL,
+                                expire_time=True,
+                                retry=True,
+                            )
+                            if current_expire != expire_time:
+                                return
                             cache.set(
                                 key,
                                 pair,
