@@ -243,6 +243,41 @@ def test_remove(deque):
     assert deque == 'bc'
 
 
+def test_setitem_concurrent_remove(deque):
+    deque.append('old')
+    iterkeys = deque.cache.iterkeys
+
+    with dc.Cache(deque.directory, timeout=0) as other:
+
+        def keys():
+            for key in iterkeys():
+                # The index must stay valid until the new value is written.
+                with pytest.raises(dc.Timeout):
+                    other.delete(key)
+                yield key
+
+        with mock.patch.object(deque.cache, 'iterkeys', keys):
+            deque[0] = 'new'
+        assert deque[0] == 'new'
+
+
+def test_remove_concurrent_replace(deque):
+    deque.append('old')
+    key = next(deque.cache.iterkeys())
+
+    with dc.Cache(deque.directory, timeout=0) as writer:
+
+        class MatchOld:
+            def __eq__(self, item):
+                # A second connection must not replace the item mid-comparison.
+                with pytest.raises(dc.Timeout):
+                    writer.set(key, 'new')
+                return item == 'old'
+
+        deque.remove(MatchOld())
+        assert not deque
+
+
 def test_remove_valueerror(deque):
     with pytest.raises(ValueError):
         deque.remove(0)

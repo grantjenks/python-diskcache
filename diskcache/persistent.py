@@ -225,7 +225,8 @@ class Deque(Sequence):
         def _set_value(key):
             return self._cache.__setitem__(key, value)
 
-        self._index(index, _set_value)
+        with self.transact():
+            self._index(index, _set_value)
 
     def __delitem__(self, index):
         """deque.__delitem__(index) <==> del deque[index]
@@ -556,18 +557,19 @@ class Deque(Sequence):
         """
         _cache = self._cache
 
-        for key in _cache.iterkeys():
-            try:
-                item = _cache[key]
-            except KeyError:
-                continue
-            else:
-                if value == item:
-                    try:
-                        del _cache[key]
-                    except KeyError:
-                        continue
-                    return
+        with self.transact():
+            for key in _cache.iterkeys():
+                try:
+                    item = _cache[key]
+                except KeyError:
+                    continue
+                else:
+                    if value == item:
+                        try:
+                            del _cache[key]
+                        except KeyError:
+                            continue
+                        return
 
         raise ValueError('deque.remove(value): value not in deque')
 
