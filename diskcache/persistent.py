@@ -562,7 +562,18 @@ class Deque(Sequence):
             except KeyError:
                 continue
             else:
-                if value == item:
+                if value != item:
+                    continue
+                # The item may be replaced between the comparison above and
+                # the delete below, so confirm the key still holds a matching
+                # value while the cache is locked for writing.
+                with _cache.transact(retry=True):
+                    try:
+                        current = _cache[key]
+                    except KeyError:
+                        continue
+                    if value != current:
+                        continue
                     try:
                         del _cache[key]
                     except KeyError:
