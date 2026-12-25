@@ -251,10 +251,43 @@ def test_remove_valueerror(deque):
 def test_remove_keyerror(deque):
     cache = mock.MagicMock()
     cache.iterkeys.return_value = ['a', 'b', 'c']
-    cache.__getitem__.side_effect = [KeyError, 100, 100]
+    # Each candidate is read twice: once for the comparison and once more
+    # inside the write transaction that confirms it before deleting.
+    cache.__getitem__.side_effect = [KeyError, 100, 100, 100, 100]
     cache.__delitem__.side_effect = [KeyError, None]
     with mock.patch.object(deque, '_cache', cache):
         deque.remove(100)
+
+
+def test_remove_item_replaced_during_comparison(deque):
+    from threading import Event, Thread
+
+    deque.append('old')
+    writer = dc.Deque(directory=deque.directory)
+    compared = Event()
+    replaced = Event()
+
+    class MatchOld:
+        def __eq__(self, item):
+            compared.set()
+            assert replaced.wait(5)
+            return item == 'old'
+
+    def replace():
+        assert compared.wait(5)
+        writer[0] = 'new'
+        replaced.set()
+
+    thread = Thread(target=replace)
+    thread.start()
+    try:
+        with pytest.raises(ValueError):
+            deque.remove(MatchOld())
+    finally:
+        thread.join()
+        writer.cache.close()
+
+    assert list(deque) == ['new']
 
 
 def test_reverse(deque):
