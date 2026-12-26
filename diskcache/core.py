@@ -1128,6 +1128,8 @@ class Cache:
         expire_time=False,
         tag=False,
         retry=False,
+        *,
+        store_time=False,
     ):
         """Retrieve value from cache. If `key` is missing, return `default`.
 
@@ -1142,6 +1144,8 @@ class Cache:
             (default False)
         :param bool tag: if True, return tag in tuple (default False)
         :param bool retry: retry if database timeout occurs (default False)
+        :param bool store_time: if True, append the storage timestamp to the
+            returned tuple (default False)
         :return: value for item or default if key not found
         :raises Timeout: if database timeout occurs
 
@@ -1149,15 +1153,14 @@ class Cache:
         db_key, raw = self._disk.put(key)
         update_column = EVICTION_POLICY[self.eviction_policy]['get']
         select = (
-            'SELECT rowid, expire_time, tag, mode, filename, value'
+            'SELECT rowid, expire_time, tag, store_time, mode, filename, value'
             ' FROM Cache WHERE key = ? AND raw = ?'
             ' AND (expire_time IS NULL OR expire_time > ?)'
         )
 
-        if expire_time and tag:
-            default = (default, None, None)
-        elif expire_time or tag:
-            default = (default, None)
+        if expire_time or tag or store_time:
+            flags = (expire_time, tag, store_time)
+            default = (default,) + (None,) * sum(map(bool, flags))
 
         if not self.statistics and update_column is None:
             # Fast path, no transaction necessary.
@@ -1167,7 +1170,15 @@ class Cache:
             if not rows:
                 return default
 
-            ((rowid, db_expire_time, db_tag, mode, filename, db_value),) = rows
+            (
+                rowid,
+                db_expire_time,
+                db_tag,
+                db_store_time,
+                mode,
+                filename,
+                db_value,
+            ) = rows[0]
 
             try:
                 value = self._disk.fetch(mode, filename, db_value, read)
@@ -1192,8 +1203,14 @@ class Cache:
                     return default
 
                 (
-                    (rowid, db_expire_time, db_tag, mode, filename, db_value),
-                ) = rows  # noqa: E127
+                    rowid,
+                    db_expire_time,
+                    db_tag,
+                    db_store_time,
+                    mode,
+                    filename,
+                    db_value,
+                ) = rows[0]
 
                 try:
                     value = self._disk.fetch(mode, filename, db_value, read)
@@ -1212,14 +1229,17 @@ class Cache:
                 if update_column is not None:
                     sql(update % update_column.format(now=now), (rowid,))
 
-        if expire_time and tag:
-            return (value, db_expire_time, db_tag)
-        elif expire_time:
-            return (value, db_expire_time)
-        elif tag:
-            return (value, db_tag)
-        else:
+        if not (expire_time or tag or store_time):
             return value
+
+        result = (value,)
+        if expire_time:
+            result += (db_expire_time,)
+        if tag:
+            result += (db_tag,)
+        if store_time:
+            result += (db_store_time,)
+        return result
 
     def __getitem__(self, key):
         """Return corresponding value for `key` from cache.
