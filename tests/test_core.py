@@ -314,6 +314,24 @@ def test_get(cache):
     assert cache.get(0, expire_time=True, tag=True) == (0, None, 'number')
 
 
+@pytest.mark.parametrize('statistics', [False, True])
+def test_get_store_time(cache, statistics):
+    cache.stats(enable=statistics)
+    with mock.patch('time.time', return_value=100):
+        cache.set('key', 'value', expire=60, tag='test')
+
+    with mock.patch('time.time', return_value=110):
+        assert cache.get('key') == 'value'
+        assert cache.get('key', store_time=True) == ('value', 100)
+        assert cache.get(
+            'key', expire_time=True, tag=True, store_time=True
+        ) == ('value', 160, 'test', 100)
+    assert cache.get('missing', 'default', store_time=True) == (
+        'default',
+        None,
+    )
+
+
 def test_get_expired_fast_path(cache):
     assert cache.set(0, 0, expire=0.001)
     time.sleep(0.01)
