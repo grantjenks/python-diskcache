@@ -2091,12 +2091,12 @@ class Cache:
 
         """
         select = (
-            'SELECT rowid, expire_time, filename FROM Cache'
-            ' WHERE ? < expire_time AND expire_time < ?'
+            'SELECT rowid, filename FROM Cache'
+            ' WHERE expire_time < ?'
             ' ORDER BY expire_time LIMIT ?'
         )
-        args = [0, now or time.time(), 100]
-        return self._select_delete(select, args, row_index=1, retry=retry)
+        args = [now or time.time(), 100]
+        return self._select_delete(select, args, arg_index=None, retry=retry)
 
     def cull(self, retry=False):
         """Cull items from cache until volume is less than size limit.
@@ -2197,7 +2197,8 @@ class Cache:
                     sql(delete % ','.join(str(row[0]) for row in rows))
 
                     for row in rows:
-                        args[arg_index] = row[row_index]
+                        if arg_index is not None:
+                            args[arg_index] = row[row_index]
                         cleanup(row[-1])
 
         except Timeout:
