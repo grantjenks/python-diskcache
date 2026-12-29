@@ -7,6 +7,7 @@ import errno
 import functools as ft
 import io
 import json
+import math
 import os
 import os.path as op
 import pickle
@@ -154,7 +155,8 @@ class Disk:
                 type_key is int
                 and -9223372036854775808 <= key <= 9223372036854775807
             )
-            or (type_key is float)
+            # SQLite binds NaN as NULL, which cannot match a key lookup.
+            or (type_key is float and not math.isnan(key))
         ):
             return key, True
         else:
@@ -196,7 +198,8 @@ class Disk:
                 type_value is int
                 and -9223372036854775808 <= value <= 9223372036854775807
             )
-            or (type_value is float)
+            # Keep NaN on the pickle path so it does not become SQL NULL.
+            or (type_value is float and not math.isnan(value))
         ):
             return 0, MODE_RAW, None, value
         elif type_value is bytes:

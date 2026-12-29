@@ -3,6 +3,7 @@
 import errno
 import hashlib
 import io
+import math
 import os
 import os.path as op
 import pathlib
@@ -254,6 +255,37 @@ def test_read_keyerror(cache):
     with pytest.raises(KeyError):
         with cache.read(0):
             pass
+
+
+def test_nan_key(cache):
+    key = float('nan')
+    cache[key] = 1
+    assert cache[key] == 1
+    assert not cache.add(key, 2)
+    cache[key] = 3
+    assert len(cache) == 1
+    assert math.isnan(next(iter(cache)))
+    assert cache.pop(key) == 3
+
+
+@pytest.mark.parametrize('min_file_size', [0, 2**15])
+def test_nan_value(cache, min_file_size):
+    cache.reset('disk_min_file_size', min_file_size)
+    cache['sample'] = float('nan')
+    cache.close()
+    assert math.isnan(cache['sample'])
+    assert math.isnan(cache.pop('sample'))
+    cache['sample'] = None
+    assert cache['sample'] is None
+
+
+def test_memoize_nan(cache):
+    @cache.memoize()
+    def sample():
+        return float('nan')
+
+    assert math.isnan(sample())
+    assert math.isnan(sample())
 
 
 def test_set_twice(cache):

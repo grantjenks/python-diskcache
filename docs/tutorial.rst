@@ -851,10 +851,11 @@ example below uses compressed JSON, available for convenience as
         pass
 
 Four data types can be stored natively in the cache metadata database:
-integers, floats, strings, and bytes. Other datatypes are converted to bytes
-via the Pickle protocol. Beware that integers and floats like ``1`` and ``1.0``
-will compare equal as keys just as in Python. All other equality comparisons
-will require identical types.
+integers, floats, strings, and bytes. SQLite converts floating-point NaNs to
+NULL, so DiskCache stores NaN keys and values using the Pickle protocol.
+Other datatypes are also converted to bytes via the Pickle protocol. Beware
+that integers and floats like ``1`` and ``1.0`` will compare equal as keys just
+as in Python. All other equality comparisons will require identical types.
 
 Caveats
 -------
@@ -863,9 +864,9 @@ Though :doc:`DiskCache <index>` has a dictionary-like interface, Python's `hash
 protocol`_ is not used. Neither the `__hash__` nor `__eq__` methods are used
 for lookups. Instead lookups depend on the serialization method defined by
 :class:`Disk <diskcache.Disk>` objects. For strings, bytes, integers, and
-floats, equality matches Python's definition. But large integers and all other
-types will be converted to bytes and the bytes representation will define
-equality.
+floats other than NaNs, equality matches Python's definition. Large integers,
+NaNs, and all other types are converted to bytes. Their bytes representation
+defines equality, so NaNs with identical serialized bytes share a cache key.
 
 The default :class:`diskcache.Disk` serialization uses pickling for both keys
 and values. Unfortunately, pickling produces inconsistencies sometimes when
