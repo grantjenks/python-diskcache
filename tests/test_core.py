@@ -634,6 +634,23 @@ def test_expire(cache):
     assert len(cache.check()) == 0
 
 
+def test_expire_same_expire_time(cache):
+    # More than one batch (100) of items sharing a single expire_time
+    # must all be removed by one expire() call.
+    cache.reset('cull_limit', 0)
+    now = time.time()
+    time_time = mock.Mock(return_value=now)
+
+    with mock.patch('time.time', time_time):
+        for value in range(150):
+            assert cache.set(value, value, expire=10)
+
+    assert len(cache) == 150
+    assert cache.expire(now=now + 20) == 150
+    assert len(cache) == 0
+    assert len(cache.check()) == 0
+
+
 def test_tag_index():
     with dc.Cache(tag_index=True) as cache:
         assert cache.tag_index == 1
