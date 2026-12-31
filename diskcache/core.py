@@ -1384,6 +1384,30 @@ class Cache:
         except KeyError:
             return False
 
+    @staticmethod
+    def _queue_select(prefix, side, key_only=False):
+        fields = 'key' if key_only else (
+            'rowid, key, expire_time, tag, mode, filename, value'
+        )
+        order = {'front': 'ASC', 'back': 'DESC'}[side]
+        where = '? < key AND key < ? AND raw = 1'
+        if prefix is None:
+            args = (0, 999999999999999)
+        else:
+            # The indexed range also contains keys like jobs-1-... for
+            # prefix 'jobs'. Only accept the exact 15-digit suffix we emit.
+            where += (
+                ' AND length(key) = ?'
+                " AND substr(key, -15) NOT GLOB '*[^0-9]*'"
+            )
+            args = (
+                prefix + '-000000000000000',
+                prefix + '-999999999999999',
+                len(prefix) + 16,
+            )
+        select = 'SELECT %s FROM Cache WHERE %s ORDER BY key %s LIMIT 1'
+        return select % (fields, where, order), args
+
     def push(
         self,
         value,
@@ -1436,27 +1460,15 @@ class Cache:
         :raises Timeout: if database timeout occurs
 
         """
-        if prefix is None:
-            min_key = 0
-            max_key = 999999999999999
-        else:
-            min_key = prefix + '-000000000000000'
-            max_key = prefix + '-999999999999999'
-
         now = time.time()
         raw = True
         expire_time = None if expire is None else now + expire
         size, mode, filename, db_value = self._disk.store(value, read)
         columns = (expire_time, tag, size, mode, filename, db_value)
-        order = {'back': 'DESC', 'front': 'ASC'}
-        select = (
-            'SELECT key FROM Cache'
-            ' WHERE ? < key AND key < ? AND raw = ?'
-            ' ORDER BY key %s LIMIT 1'
-        ) % order[side]
+        select, args = self._queue_select(prefix, side, key_only=True)
 
         with self._transact(retry, filename) as (sql, cleanup):
-            rows = sql(select, (min_key, max_key, raw)).fetchall()
+            rows = sql(select, args).fetchall()
 
             if rows:
                 ((key,),) = rows
@@ -1546,19 +1558,7 @@ class Cache:
 
         """
         # Caution: Nearly identical code exists in Cache.peek
-        if prefix is None:
-            min_key = 0
-            max_key = 999999999999999
-        else:
-            min_key = prefix + '-000000000000000'
-            max_key = prefix + '-999999999999999'
-
-        order = {'front': 'ASC', 'back': 'DESC'}
-        select = (
-            'SELECT rowid, key, expire_time, tag, mode, filename, value'
-            ' FROM Cache WHERE ? < key AND key < ? AND raw = 1'
-            ' ORDER BY key %s LIMIT 1'
-        ) % order[side]
+        select, args = self._queue_select(prefix, side)
 
         if expire_time and tag:
             default = default, None, None
@@ -1568,7 +1568,7 @@ class Cache:
         while True:
             while True:
                 with self._transact(retry) as (sql, cleanup):
-                    rows = sql(select, (min_key, max_key)).fetchall()
+                    rows = sql(select, args).fetchall()
 
                     if not rows:
                         return default
@@ -1661,19 +1661,7 @@ class Cache:
 
         """
         # Caution: Nearly identical code exists in Cache.pull
-        if prefix is None:
-            min_key = 0
-            max_key = 999999999999999
-        else:
-            min_key = prefix + '-000000000000000'
-            max_key = prefix + '-999999999999999'
-
-        order = {'front': 'ASC', 'back': 'DESC'}
-        select = (
-            'SELECT rowid, key, expire_time, tag, mode, filename, value'
-            ' FROM Cache WHERE ? < key AND key < ? AND raw = 1'
-            ' ORDER BY key %s LIMIT 1'
-        ) % order[side]
+        select, args = self._queue_select(prefix, side)
 
         if expire_time and tag:
             default = default, None, None
@@ -1683,7 +1671,7 @@ class Cache:
         while True:
             while True:
                 with self._transact(retry) as (sql, cleanup):
-                    rows = sql(select, (min_key, max_key)).fetchall()
+                    rows = sql(select, args).fetchall()
 
                     if not rows:
                         return default
