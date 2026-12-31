@@ -856,6 +856,29 @@ def test_push_pull_prefix(cache):
     assert len(cache.check()) == 0
 
 
+def test_numeric_subqueues_do_not_share_entries(cache):
+    low = cache.push('low', prefix='jobs-1')
+    high = cache.push('high', prefix='jobs-8')
+    assert cache.peek(prefix='jobs') == (None, None)
+    assert cache.pull(prefix='jobs', side='back') == (None, None)
+
+    key = cache.push('parent', prefix='jobs')
+    assert key == 'jobs-500000000000000'
+    assert cache.pull(prefix='jobs') == (key, 'parent')
+    assert cache.pull(prefix='jobs-1') == (low, 'low')
+    assert cache.pull(prefix='jobs-8') == (high, 'high')
+
+
+def test_queue_ignores_other_cache_keys_in_range(cache):
+    cache['jobs-1xxxxxxxxxxxxxx'] = 'not queued'
+    cache['jobs-8'] = 'also unrelated'
+    key = cache.push('first', prefix='jobs')
+    assert cache.peek(prefix='jobs') == (key, 'first')
+    assert cache.pull(prefix='jobs', side='back') == (key, 'first')
+    assert cache['jobs-1xxxxxxxxxxxxxx'] == 'not queued'
+    assert cache['jobs-8'] == 'also unrelated'
+
+
 def test_push_pull_extras(cache):
     cache.push('test')
     assert cache.pull() == (500000000000000, 'test')
