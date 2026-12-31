@@ -278,22 +278,21 @@ def test_set_twice(cache):
     cache.check()
 
 
-def test_set_timeout(cache):
-    local = mock.Mock()
-    con = mock.Mock()
-    execute = mock.Mock()
+@pytest.mark.parametrize(
+    'write, args',
+    [(dc.Cache.set, ('key',)), (dc.Cache.add, ('key',)), (dc.Cache.push, ())],
+)
+def test_write_timeout_removes_value_file(cache, write, args):
+    # Hold the write lock on a separate connection so BEGIN IMMEDIATE fails
+    # after the value has been written to disk.
+    with dc.Cache(cache.directory, timeout=0) as writer:
+        value = b'x' * (writer.disk_min_file_size + 1)
+        with cache.transact():
+            with pytest.raises(dc.Timeout):
+                write(writer, *args, value)
 
-    local.pid = os.getpid()
-    local.con = con
-    con.execute = execute
-    execute.side_effect = sqlite3.OperationalError
-
-    with pytest.raises(dc.Timeout):
-        try:
-            with mock.patch.object(cache, '_local', local):
-                cache.set('a', 'b' * 2**20)
-        finally:
-            cache.check()
+        assert len(writer) == 0
+        assert not list(pathlib.Path(writer.directory).rglob('*.val'))
 
 
 def test_raw(cache):
