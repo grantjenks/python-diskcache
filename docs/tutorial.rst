@@ -206,27 +206,31 @@ Another four methods remove items from the cache::
 
     >>> cache.clear()
     3
-    >>> cache.reset('cull_limit', 0)       # Disable automatic evictions.
+    >>> cache.reset('cull_limit', 0)  # Disable automatic culling.
     0
-    >>> for num in range(10):
-    ...     _ = cache.set(num, num, expire=1e-9)  # Expire immediately.
+    >>> cache.set('key', 'value', expire=-1)  # Already expired.
+    True
+    >>> cache.get('key', 'missing')
+    'missing'
     >>> len(cache)
-    10
+    1
     >>> list(cache)
-    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
-    >>> import time
-    >>> time.sleep(1)
+    ['key']
     >>> cache.expire()
-    10
+    1
+    >>> len(cache)
+    0
 
-:meth:`Expire <diskcache.Cache.expire>` removes all expired keys from the
-cache. Resetting the :ref:`cull_limit <tutorial-settings>` to zero will disable
-culling during :meth:`set <diskcache.Cache.set>` and :meth:`add
-<diskcache.Cache.add>` operations. Because culling is performed lazily, the
-reported length of the cache includes expired items. Iteration likewise
-includes expired items because it is a read-only operation. To exclude expired
-items you must explicitly call :meth:`expire <diskcache.Cache.expire>` which
-works regardless of the :ref:`cull_limit <tutorial-settings>`.
+:meth:`get <diskcache.Cache.get>` returns its default for an expired key
+without deleting the item. Until the item is removed, it still counts
+toward ``len(cache)`` and its key appears during iteration.
+
+DiskCache has no background thread that periodically removes expired items.
+By default, writes such as :meth:`set <diskcache.Cache.set>` and
+:meth:`add <diskcache.Cache.add>` cull expired items. Setting
+:ref:`cull_limit <tutorial-settings>` to zero disables automatic culling.
+Call :meth:`expire <diskcache.Cache.expire>` to remove expired items even
+when automatic culling is disabled.
 
     >>> for num in range(100):
     ...     _ = cache.set(num, num, tag='odd' if num % 2 else 'even')
